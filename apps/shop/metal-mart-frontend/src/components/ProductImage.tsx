@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { CldImage } from "next-cloudinary";
 import { resolveCloudinaryId } from "@/lib/cloudinary";
 
@@ -12,6 +13,7 @@ import { resolveCloudinaryId } from "@/lib/cloudinary";
  */
 type ProductImageProps = {
   src: string;
+  fallbackSrcs?: string[];
   alt: string;
   className?: string;
   width?: number;
@@ -27,6 +29,7 @@ function isCloudinaryId(src: string): boolean {
 
 export default function ProductImage({
   src,
+  fallbackSrcs,
   alt,
   className,
   width,
@@ -35,15 +38,38 @@ export default function ProductImage({
   sizes,
   priority,
 }: ProductImageProps) {
+  const candidateSources = useMemo(() => {
+    const unique = new Set<string>();
+    for (const value of [src, ...(fallbackSrcs ?? [])]) {
+      if (value) unique.add(value);
+    }
+    return Array.from(unique);
+  }, [fallbackSrcs, src]);
+
+  const [currentSourceIndex, setCurrentSourceIndex] = useState(0);
+
+  useEffect(() => {
+    setCurrentSourceIndex(0);
+  }, [candidateSources]);
+
+  const activeSrc = candidateSources[currentSourceIndex] ?? src;
+  const activeHasFallback = currentSourceIndex < candidateSources.length - 1;
+
+  const handleError = () => {
+    if (!activeHasFallback) return;
+    setCurrentSourceIndex((prev) => Math.min(prev + 1, candidateSources.length - 1));
+  };
+
   const useCloudinary =
     typeof process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME === "string" &&
     process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME.length > 0 &&
-    isCloudinaryId(src);
+    isCloudinaryId(activeSrc);
 
   if (useCloudinary) {
     return (
       <CldImage
-        src={resolveCloudinaryId(src)}
+        key={activeSrc}
+        src={resolveCloudinaryId(activeSrc)}
         alt={alt}
         className={className}
         width={fill ? undefined : width ?? 400}
@@ -51,12 +77,13 @@ export default function ProductImage({
         fill={fill}
         sizes={sizes}
         priority={priority}
+        onError={handleError}
       />
     );
   }
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} className={className} />
+    <img src={activeSrc} alt={alt} className={className} onError={handleError} />
   );
 }

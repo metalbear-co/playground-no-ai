@@ -66,6 +66,8 @@ export default function ProductDetailPage() {
 
   const imageUrls = getImageUrls(product);
   const labels = imageUrls.length === 2 ? ["Front", "Back"] : undefined;
+  const selectedImage = imageUrls[selectedIndex] ?? imageUrls[0];
+  const fallbackImages = imageUrls.filter((url) => url !== selectedImage);
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -78,7 +80,8 @@ export default function ProductDetailPage() {
                 {product.is_new && <NewBadge size="lg" />}
                 {imageUrls.length > 0 ? (
                   <ProductImage
-                    src={imageUrls[selectedIndex]}
+                    src={selectedImage}
+                    fallbackSrcs={fallbackImages}
                     alt={labels ? `${product.name} — ${labels[selectedIndex]}` : product.name}
                     className="h-full w-full object-cover"
                     fill
