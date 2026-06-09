@@ -5,6 +5,13 @@ import { Pool } from "pg";
 const app = express();
 const port = parseInt(process.env.PORT || "80", 10);
 
+const TEAMWORK_TSHIRT_BROKEN_FRONT_IMAGE =
+  "team_Work_makes_the_Dream_Work_-_front_w5qdnb";
+const TEAMWORK_TSHIRT_IMAGE_URLS = [
+  "team_work_makes_the_dream_work_-_front_w5qdnb",
+  "team_work_makes_the_dream_work_-_back_onanux",
+];
+
 let dbUrl = process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/inventory";
 // mirrord branch DB URLs may omit the database name — ensure we connect to "inventory"
 if (dbUrl && !/:\d+\/.+$/.test(dbUrl)) {
@@ -51,6 +58,22 @@ async function initDb() {
       UPDATE products SET image_urls = jsonb_build_array(image_url)
       WHERE (image_urls IS NULL OR image_urls = '[]'::jsonb) AND image_url IS NOT NULL
     `);
+    // Cloudinary public IDs are case-sensitive; repair the historical bad id for product 2.
+    await client.query(
+      `
+      UPDATE products
+      SET
+        image_urls = $1::jsonb,
+        image_url = CASE WHEN image_url = $2 THEN $3 ELSE image_url END
+      WHERE id = 2
+        AND (image_urls ? $2 OR image_url = $2)
+    `,
+      [
+        JSON.stringify(TEAMWORK_TSHIRT_IMAGE_URLS),
+        TEAMWORK_TSHIRT_BROKEN_FRONT_IMAGE,
+        TEAMWORK_TSHIRT_IMAGE_URLS[0],
+      ]
+    );
   } finally {
     client.release();
   }
