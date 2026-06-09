@@ -163,7 +163,13 @@ jobs:
             (6, 'Increase Velocity T-Shirt', 'MetalBear Increase Velocity tee — front and back designs', 2499, 41, '["Increase_Velocity_-_Front_c2dgw6","Increase_Velocity_-_Back_ywhxi6"]'::jsonb, false),
             (7, 'Cloudboat Willie T-Shirt', 'MetalBear Cloudboat Willie tee — front and back designs', 2499, 50, '["Cloudboat_Willie_-_Front_wpgqi2","Cloudboat_Willie_-_Back_z05dna"]'::jsonb, false),
             (8, 'A mirrord Is Born T-Shirt', 'MetalBear A mirrord Is Born tee — front and back designs', 2499, 50, '["A_mirrord_is_born_-_Front_xy8l8p","A_mirrord_is_born_-_Back_bytwh2"]'::jsonb, false)
-          ON CONFLICT (id) DO NOTHING;
+          ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            description = EXCLUDED.description,
+            price_cents = EXCLUDED.price_cents,
+            stock = EXCLUDED.stock,
+            image_urls = EXCLUDED.image_urls,
+            is_new = EXCLUDED.is_new;
           SELECT setval(pg_get_serial_sequence('products', 'id'), (SELECT MAX(id) FROM products));
           SQL
 

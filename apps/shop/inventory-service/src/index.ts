@@ -13,6 +13,11 @@ if (dbUrl && !/:\d+\/.+$/.test(dbUrl)) {
 
 const pool = new Pool({ connectionString: dbUrl });
 
+const productTwoImageUrls = [
+  "team_Work_makes_the_Dream_Work_-_front_w5qdnb",
+  "team_work_makes_the_dream_work_-_back_onanux",
+];
+
 async function initDb() {
   const client = await pool.connect();
   try {
@@ -51,6 +56,24 @@ async function initDb() {
       UPDATE products SET image_urls = jsonb_build_array(image_url)
       WHERE (image_urls IS NULL OR image_urls = '[]'::jsonb) AND image_url IS NOT NULL
     `);
+    // Repair existing databases where product 2 predates the swag image backfill
+    // or still points at a placeholder/empty image value.
+    await client.query(
+      `
+      UPDATE products
+      SET image_url = NULL,
+          image_urls = $1::jsonb
+      WHERE id = 2
+        AND (
+          image_urls IS NULL
+          OR image_urls = '[]'::jsonb
+          OR image_urls::text LIKE '%placehold.co%'
+          OR image_url IS NULL
+          OR image_url LIKE 'https://placehold.co/%'
+        )
+    `,
+      [JSON.stringify(productTwoImageUrls)]
+    );
   } finally {
     client.release();
   }
