@@ -8,6 +8,8 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const TEST_IDS = [
   "team_work_makes_the_Dream_work_ljp4we",
+  "team_work_makes_the_Dream_Work_-_Front_w5qdnb",
+  "team_work_makes_the_Dream_Work_-_Back_onanux",
   "MetalBear_logo_c2doft",
   "mirrord_logo_srsyxc",
 ];

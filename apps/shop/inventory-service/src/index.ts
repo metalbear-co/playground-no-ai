@@ -51,6 +51,28 @@ async function initDb() {
       UPDATE products SET image_urls = jsonb_build_array(image_url)
       WHERE (image_urls IS NULL OR image_urls = '[]'::jsonb) AND image_url IS NOT NULL
     `);
+    // JSONB string (not array) breaks the UI — wrap as a one-element array
+    await client.query(`
+      UPDATE products SET image_urls = jsonb_build_array(image_urls #>> '{}')
+      WHERE jsonb_typeof(image_urls) = 'string'
+    `);
+    // Keep catalog metadata in sync without resetting stock (mirrord DB branches copy parent rows)
+    await client.query(`
+      INSERT INTO products (id, name, description, price_cents, stock, image_urls, is_new) VALUES
+        (1, 'Team Work Makes The Dream Work Sticker', 'MetalBear teamwork sticker', 499, 200, '["team_work_makes_the_Dream_work_ljp4we"]'::jsonb, true),
+        (2, 'Team Work Makes The Dream Work T-Shirt', 'MetalBear teamwork tee — front and back designs', 2499, 50, '["team_work_makes_the_Dream_Work_-_Front_w5qdnb","team_work_makes_the_Dream_Work_-_Back_onanux"]'::jsonb, true),
+        (3, 'Mind The Gap Sticker', 'MetalBear Mind The Gap sticker', 499, 200, '["Mind_the_Gap_pkyuc6"]'::jsonb, false),
+        (4, 'Mind The Gap T-Shirt', 'MetalBear Mind The Gap tee — front and back designs', 2499, 50, '["Mind_the_gap_-_Front_anazkh","Mind_the_gap_-_Back_oh9jyf"]'::jsonb, false),
+        (5, 'Increase Velocity Sticker', 'MetalBear Increase Velocity sticker', 499, 200, '["Increase_velocity_mfsov2"]'::jsonb, false),
+        (6, 'Increase Velocity T-Shirt', 'MetalBear Increase Velocity tee — front and back designs', 2499, 50, '["Increase_Velocity_-_Front_c2dgw6","Increase_Velocity_-_Back_ywhxi6"]'::jsonb, false),
+        (7, 'Cloudboat Willie T-Shirt', 'MetalBear Cloudboat Willie tee — front and back designs', 2499, 50, '["Cloudboat_Willie_-_Front_wpgqi2","Cloudboat_Willie_-_Back_z05dna"]'::jsonb, false),
+        (8, 'A mirrord Is Born T-Shirt', 'MetalBear A mirrord Is Born tee — front and back designs', 2499, 50, '["A_mirrord_is_born_-_Front_xy8l8p","A_mirrord_is_born_-_Back_bytwh2"]'::jsonb, false)
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        description = EXCLUDED.description,
+        image_urls = EXCLUDED.image_urls,
+        is_new = EXCLUDED.is_new
+    `);
   } finally {
     client.release();
   }
