@@ -51,6 +51,26 @@ async function initDb() {
       UPDATE products SET image_urls = jsonb_build_array(image_url)
       WHERE (image_urls IS NULL OR image_urls = '[]'::jsonb) AND image_url IS NOT NULL
     `);
+    // Unwrap image_urls stored as a JSON string instead of an array
+    await client.query(`
+      UPDATE products
+      SET image_urls = (image_urls #>> '{}')::jsonb
+      WHERE jsonb_typeof(image_urls) = 'string'
+        AND (image_urls #>> '{}') LIKE '[%'
+    `);
+    // Product 2 (Team Work T-Shirt): ensure front/back Cloudinary public IDs
+    await client.query(`
+      UPDATE products
+      SET image_urls = '["team_work_makes_the_Dream_work_-_Front_w5qdnb","team_work_makes_the_Dream_work_-_Back_onanux"]'::jsonb
+      WHERE id = 2
+        AND (
+          image_urls IS NULL
+          OR image_urls = '[]'::jsonb
+          OR jsonb_typeof(image_urls) != 'array'
+          OR jsonb_array_length(image_urls) = 0
+          OR image_urls @> '["team_Work_makes_the_Dream_Work_-_front_w5qdnb"]'::jsonb
+        )
+    `);
   } finally {
     client.release();
   }
