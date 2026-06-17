@@ -13,6 +13,51 @@ if (dbUrl && !/:\d+\/.+$/.test(dbUrl)) {
 
 const pool = new Pool({ connectionString: dbUrl });
 
+/** Canonical Cloudinary public IDs for the swag catalog (id -> image_urls). */
+const CATALOG_IMAGE_URLS: Record<number, string[]> = {
+  1: ["team_work_makes_the_Dream_work_ljp4we"],
+  2: [
+    "team_work_makes_the_dream_work_-_front_w5qdnb",
+    "team_work_makes_the_dream_work_-_back_onanux",
+  ],
+  3: ["Mind_the_Gap_pkyuc6"],
+  4: ["Mind_the_gap_-_Front_anazkh", "Mind_the_gap_-_Back_oh9jyf"],
+  5: ["Increase_velocity_mfsov2"],
+  6: ["Increase_Velocity_-_Front_c2dgw6", "Increase_Velocity_-_Back_ywhxi6"],
+  7: ["Cloudboat_Willie_-_Front_wpgqi2", "Cloudboat_Willie_-_Back_z05dna"],
+  8: ["A_mirrord_is_born_-_Front_xy8l8p", "A_mirrord_is_born_-_Back_bytwh2"],
+};
+
+function normalizeImageUrls(
+  imageUrls: unknown,
+  legacyImageUrl?: string | null
+): string[] {
+  if (Array.isArray(imageUrls)) {
+    return imageUrls.map((url) => String(url).trim()).filter(Boolean);
+  }
+  if (typeof imageUrls === "string") {
+    const trimmed = imageUrls.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.map((url) => String(url).trim()).filter(Boolean);
+        }
+      } catch {
+        // fall through
+      }
+    }
+    if (trimmed) return [trimmed];
+  }
+  const legacy = legacyImageUrl?.trim();
+  return legacy ? [legacy] : [];
+}
+
+function formatProduct(row: Record<string, unknown>) {
+  const image_urls = normalizeImageUrls(row.image_urls, row.image_url as string | null);
+  return { ...row, image_urls };
+}
+
 async function initDb() {
   const client = await pool.connect();
   try {
@@ -51,6 +96,33 @@ async function initDb() {
       UPDATE products SET image_urls = jsonb_build_array(image_url)
       WHERE (image_urls IS NULL OR image_urls = '[]'::jsonb) AND image_url IS NOT NULL
     `);
+    // Repair catalog rows that are missing images (e.g. legacy id=2 "MetalBear Hoodie" rows).
+    for (const [id, urls] of Object.entries(CATALOG_IMAGE_URLS)) {
+      await client.query(
+        `UPDATE products
+         SET image_urls = $1::jsonb
+         WHERE id = $2
+           AND (
+             image_urls IS NULL
+             OR image_urls = '[]'::jsonb
+             OR jsonb_typeof(image_urls) = 'string'
+             OR NOT EXISTS (
+               SELECT 1
+               FROM jsonb_array_elements_text(image_urls) AS url(value)
+               WHERE btrim(url.value) <> ''
+             )
+           )`,
+        [JSON.stringify(urls), Number(id)]
+      );
+    }
+    // Product 2: fix inconsistent front-image public ID casing from early seeds.
+    await client.query(
+      `UPDATE products
+       SET image_urls = $1::jsonb
+       WHERE id = 2
+         AND image_urls @> '["team_Work_makes_the_Dream_Work_-_front_w5qdnb"]'::jsonb`,
+      [JSON.stringify(CATALOG_IMAGE_URLS[2])]
+    );
   } finally {
     client.release();
   }
@@ -73,7 +145,7 @@ app.get("/products", async (_req, res) => {
   // Set a breakpoint here; trigger with: curl http://localhost:28080/products -H "X-PG-Tenant: dev" (while port-forward + mirrord are running)
   try {
     const { rows } = await pool.query("SELECT id, name, description, price_cents, stock, image_url, image_urls, is_new FROM products ORDER BY id");
-    res.json(rows);
+    res.json(rows.map(formatProduct));
   } catch (err) {
     console.error("Error fetching products:", err);
     res.status(500).json({ error: "Internal server error" });
@@ -93,7 +165,7 @@ app.get("/products/:id", async (req, res) => {
     if (rows.length === 0) {
       return res.status(404).json({ error: "Product not found" });
     }
-    res.json(rows[0]);
+    res.json(formatProduct(rows[0]));
   } catch (err) {
     console.error("Error fetching product:", err);
     res.status(500).json({ error: "Internal server error" });
