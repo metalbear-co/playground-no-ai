@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { getCldImageUrl } from "next-cloudinary";
+import { TEAM_WORK_TEE_IMAGE_URLS } from "@/lib/product";
 import { resolveCloudinaryId } from "@/lib/cloudinary";
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const TEST_IDS = [
   "team_work_makes_the_Dream_work_ljp4we",
+  ...TEAM_WORK_TEE_IMAGE_URLS,
   "MetalBear_logo_c2doft",
   "mirrord_logo_srsyxc",
 ];
